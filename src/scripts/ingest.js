@@ -1,46 +1,55 @@
 import "dotenv/config"
+import fs from "fs/promises"
 import { PDFLoader } from "@langchain/community/document_loaders/fs/pdf"
+import { Document } from "@langchain/core/documents"
+import { DocxLoader } from "@langchain/community/document_loaders/fs/docx"
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters"
-import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai"
-import { MongoClient } from "mongodb"
-import { MongoDBAtlasVectorSearch } from "@langchain/mongodb"
+import { embeddings, getVectorStore } from "../libs/vectorStore.js"
 
-const client = new MongoClient(process.env.MONGODB_URL)
+export async function ingestFile({ filePath, mimetype, filename, userId, documentId }) {
 
-const loader = new PDFLoader("./data/tax1.pdf")
-const docs = await loader.load()
+    let docs
+    
+    if (mimetype === "application/pdf") {
+        docs = await new PDFLoader(filePath).load()
+    } else if (mimetype === "text/plain") {
+        const text = await fs.readFile(filePath, "utf-8")
+        docs = [new Document({ pageContent: text, metadata: { source: filename } })]
+    } else if (mimetype.includes("wordprocessingml")) {
+        docs = await new DocxLoader(filePath).load()
+    } else {
+        throw new Error(`Unsupported file type: ${mimetype}`)
+    }
 
-const textSplitter = new RecursiveCharacterTextSplitter({
-    chunkSize: 2000,
-    chunkOverlap: 200
-})
+    const textSplitter = new RecursiveCharacterTextSplitter({
+        chunkSize: 2000,
+        chunkOverlap: 200
+    })
 
-const chunks = await textSplitter.splitDocuments(docs)
+    const chunks = await textSplitter.splitDocuments(docs)
 
-const embeddings = new GoogleGenerativeAIEmbeddings({
-    model: "gemini-embedding-001"
-})
+    for (const c of chunks) {
+        c.metadata.userId = String(userId)
+        c.metadata.documentId = String(documentId)
+        c.metadata.filename = filename
+    }
 
-const collection = client.db().collection("chunks")
+    const vectorStore = getVectorStore()
 
-const vectorStore = new MongoDBAtlasVectorSearch(embeddings, {
-    collection,
-    indexName: "vector_index",
-    textKey: "text",
-    embeddingKey: "embedding"
-})
+    const BATCH = 40
+    for (let i = 0; i < chunks.length; i += BATCH) {
+        const batch = chunks.slice(i, i + BATCH)
 
-const BATCH = 40
-for (let i = 0; i < chunks.length; i += BATCH) {
-    const batch = chunks.slice(i, i + BATCH)
+        const vectors = await embeddings.embedDocuments(batch.map(c => c.pageContent))
+        if (vectors.some(v => !v?.length))
+            throw new Error(`Empty vector in batch starting at chunk ${i}`)
 
-    const vectors = await embeddings.embedDocuments(batch.map(c => c.pageContent))
-    if (vectors.some(v => !v?.length))
-        throw new Error(`Empty vector in batch starting at chunk ${i}`)
+        await vectorStore.addVectors(vectors, batch)
+        console.log(`Stored ${Math.min(i + BATCH, chunks.length)}/${chunks.length}`)
 
-    await vectorStore.addVectors(vectors, batch)
-    console.log(`Stored ${Math.min(i + BATCH, chunks.length)}/${chunks.length}`)
-    await new Promise(r => setTimeout(r, 40000))
+        if (i + BATCH < chunks.length)
+            await new Promise(r => setTimeout(r, 40000))
+    }
+
+    return chunks.length
 }
-
-await client.close()
