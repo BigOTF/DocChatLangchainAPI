@@ -11,7 +11,7 @@ export async function processJob() {
     if (Date.now() >= nextBatch) eligible.push({ status: "indexing", retryAt: { $lte: now } })
     const job = await Docs.findOneAndUpdate({ $or: eligible },
         { $set: { retryAt: new Date(Date.now() + 600000) } },
-        { sort: { retryAt: 1 }, new: true }).select("+upload")
+        { sort: { retryAt: 1 }, returnDocument: "after" }).select("+upload")
     if (!job) return
     const documentId = String(job._id)
     const update = fields => Docs.updateOne({ _id: job._id }, { $set: fields, $unset: { upload: 1 } })

@@ -4,6 +4,7 @@ import { ChatPromptTemplate, MessagesPlaceholder } from "@langchain/core/prompts
 import { StringOutputParser } from "@langchain/core/output_parsers"
 
 const chatModel = new ChatGroq({
+    apiKey: process.env.GROQ_API_KEY?.trim(),
     model: "openai/gpt-oss-120b"
 })
 

@@ -39,6 +39,7 @@ router.post("/api/chat",
             res.on("close", () => controller.abort())
             send({ type: "searching" })
         }
+        let stage = "conversation"
         try {
             let convo
             if (conversationId) {
@@ -56,11 +57,14 @@ router.post("/api/chat",
                 .slice(-MAX_TURNS * 2)
                 .map(m => [m.role === "user" ? "human" : "ai", m.content])
 
+            stage = "rewrite"
             const query = chatHistory.length
                 ? await rewriteQuestion({ question, chatHistory })
                 : question
+            stage = "retrieval"
             const docs = await retrieve({ question: query, userId: req.ownerId, documentIds })
             const { context, sources } = formatEvidence(docs)
+            stage = "generation"
             const input = { question: query, context, chatHistory: [] }
             let answer = "I couldn't find an answer in your documents."
             if (docs.length && streaming) {
@@ -79,6 +83,7 @@ router.post("/api/chat",
                 { role: "user", content: question },
                 { role: "assistant", content: answer }
             )
+            stage = "save"
             await convo.save()
 
             const result = { conversationId: convo._id, answer, sources }
@@ -87,14 +92,18 @@ router.post("/api/chat",
             res.end()
         } catch (err) {
             if (controller.signal.aborted) return
-            const limited = err.status === 429 || err.response?.status === 429
+            const status = err.status ?? err.response?.status ?? err.cause?.status ?? err.message?.match(/\b[45]\d\d\b/)?.[0]
+            const reason = /invalid.api.key|unauthorized|authentication/i.test(err.message) ? "authentication"
+                : /quota|rate limit/i.test(err.message) ? "quota"
+                : /timeout|connection/i.test(err.message) ? "network" : err.name
+            console.error("Chat failure", stage, Number(status) || "unknown", reason)
+            const limited = Number(status) === 429 || reason === "quota"
             const msg = limited ? "Chat provider quota reached. Please retry later." : "Could not answer. Please try again."
             if (res.headersSent) {
                 send({ type: "error", msg })
                 return res.end()
             }
             if (limited) return res.status(429).json({ msg })
-            console.error(err.name)
             return res.status(500).send({ msg: "Something went wrong" })
         }
     }
