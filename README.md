@@ -34,3 +34,11 @@ For a follow-up, include the returned `conversationId` with your next question. 
 ## How retrieval works
 
 Express handles requests and sessions. The backend splits documents into passages, generates embeddings and stores them in MongoDB Atlas. Vector search limits results to the signed-in user and any selected files. LangChain passes the relevant passages and conversation context to the model.
+
+## Retrieval and upload settings
+
+Questions accept 1 to 4,000 characters. Omit documentIds to search all your files or send 1 to 100 MongoDB IDs on each request. Follow-ups use the last three turns to rewrite the search question. Citation [1] refers to the first entry in sources. Pages are null for unpaginated files.
+
+MIN_VECTOR_SCORE optionally filters Atlas scores from 0 to 1. The default of 0 keeps all six potential matches. Tune it using known questions for your index. EMBED_BATCH_DELAY_MS defaults to 0. Set it to 40000 to restore the previous pause between batches if required by your quota.
+
+Uploads without extractable text return HTTP 422. Run npm test for offline tests.

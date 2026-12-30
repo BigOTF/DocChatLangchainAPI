@@ -28,6 +28,8 @@ export async function ingestFile({ filePath, mimetype, filename, userId, documen
 
     const chunks = await textSplitter.splitDocuments(docs)
 
+    if (!chunks.some(c => c.pageContent.trim())) throw new EmptyDocumentError("No readable text. Scanned PDFs require OCR.")
+
     for (const c of chunks) {
         c.metadata.userId = String(userId)
         c.metadata.documentId = String(documentId)
@@ -41,15 +43,16 @@ export async function ingestFile({ filePath, mimetype, filename, userId, documen
         const batch = chunks.slice(i, i + BATCH)
 
         const vectors = await embeddings.embedDocuments(batch.map(c => c.pageContent))
-        if (vectors.some(v => !v?.length))
+        if (vectors.length !== batch.length || vectors.some(v => !v?.length))
             throw new Error(`Empty vector in batch starting at chunk ${i}`)
 
         await vectorStore.addVectors(vectors, batch)
         console.log(`Stored ${Math.min(i + BATCH, chunks.length)}/${chunks.length}`)
 
         if (i + BATCH < chunks.length)
-            await new Promise(r => setTimeout(r, 40000))
+            await new Promise(r => setTimeout(r, Number(process.env.EMBED_BATCH_DELAY_MS ?? 0)))
     }
 
     return chunks.length
 }
+export class EmptyDocumentError extends Error {}

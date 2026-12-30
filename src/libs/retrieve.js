@@ -6,6 +6,8 @@ export async function retrieve({ question, userId, documentIds }) {
     if (documentIds?.length)
         preFilter.documentId = { $in: documentIds.map(String) }
 
-    const retriever = getVectorStore().asRetriever({ k: 6, filter: { preFilter } })
-    return retriever.invoke(question)
+    const threshold = Number(process.env.MIN_VECTOR_SCORE ?? 0)
+    if (!(threshold >= 0 && threshold <= 1)) throw new Error("Invalid MIN_VECTOR_SCORE")
+    const matches = await getVectorStore().similaritySearchWithScore(question, 6, { preFilter })
+    return matches.filter(([, score]) => score >= threshold).map(([doc]) => doc)
 }

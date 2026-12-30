@@ -3,8 +3,9 @@ import mongoose from "mongoose"
 import { body, validationResult, matchedData } from "express-validator"
 import { requireAuth } from "../middleware/requireAuth.js"
 import { Conversation } from "../mongoose/schema/Conversation.js"
+import { formatEvidence } from "../libs/evidence.js"
 import { retrieve } from "../libs/retrieve.js"
-import { generateAnswer } from "../libs/chat.js"
+import { generateAnswer, rewriteQuestion } from "../libs/chat.js"
 
 const router = Router()
 const MAX_TURNS = 3
@@ -14,13 +15,14 @@ router.post("/api/chat",
     body("question")
         .isString().withMessage("Question must be a string")
         .trim()
-        .notEmpty().withMessage("question is required"),
+        .isLength({ min: 1, max: 4000 }).withMessage("question must contain 1 to 4000 characters"),
     body("conversationId")
         .optional()
         .isString().withMessage("conversationId must be a string"),
     body("documentIds")
         .optional()
-        .isArray().withMessage("documentIds must be an array"),
+        .isArray({ min: 1, max: 100 }).withMessage("Select 1 to 100 documents"),
+    body("documentIds.*").isMongoId(),
     async (req, res) => {
         const errors = validationResult(req)
         if (!errors.isEmpty())
@@ -37,21 +39,21 @@ router.post("/api/chat",
                 if (!convo)
                     return res.status(404).send({ msg: "Conversation not found" })
             } else {
-                convo = await Conversation.create({ userId: req.user._id })
+                convo = new Conversation({ userId: req.user._id })
             }
-
-            const docs = await retrieve({
-                question,
-                userId: req.user._id,
-                documentIds
-            })
-            const context = docs.map(d => d.pageContent).join("\n\n")
 
             const chatHistory = convo.messages
                 .slice(-MAX_TURNS * 2)
                 .map(m => [m.role === "user" ? "human" : "ai", m.content])
 
-            const answer = await generateAnswer({ question, context, chatHistory })
+            const query = chatHistory.length
+                ? await rewriteQuestion({ question, chatHistory })
+                : question
+            const docs = await retrieve({ question: query, userId: req.user._id, documentIds })
+            const { context, sources } = formatEvidence(docs)
+            const answer = docs.length
+                ? await generateAnswer({ question: query, context, chatHistory: [] })
+                : "I couldn't find an answer in your documents."
 
             convo.messages.push(
                 { role: "user", content: question },
@@ -62,10 +64,7 @@ router.post("/api/chat",
             return res.status(200).send({
                 conversationId: convo._id,
                 answer,
-                sources: docs.map(d => ({
-                    filename: d.metadata.filename,
-                    page: d.metadata.page
-                }))
+                sources
             })
         } catch (err) {
             console.error(err)

@@ -3,7 +3,7 @@ import multer from "multer"
 import fs from "fs/promises"
 import { requireAuth } from "../middleware/requireAuth.js"
 import { DocumentModel } from "../mongoose/schema/Document.js"
-import { ingestFile } from "../scripts/ingest.js"
+import { ingestFile, EmptyDocumentError } from "../scripts/ingest.js"
 import mongoose from "mongoose"
 import { getCollection } from "../libs/vectorStore.js"
 
@@ -59,7 +59,13 @@ router.post("/api/documents", requireAuth, handleUpload, async (req, res) => {
         return res.status(201).send(doc)
     } catch (err) {
         console.error(err)
-        if (doc) await DocumentModel.deleteOne({ _id: doc._id })
+        if (doc) {
+            await Promise.all([
+                getCollection().deleteMany({ documentId: String(doc._id) }),
+                DocumentModel.deleteOne({ _id: doc._id })
+            ])
+        }
+        if (err instanceof EmptyDocumentError) return res.status(422).send({ msg: err.message })
         return res.status(500).send({ msg: "Failed to process file" })
     } finally {
         await fs.unlink(req.file.path).catch(() => {}) 
