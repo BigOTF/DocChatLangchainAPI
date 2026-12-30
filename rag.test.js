@@ -100,3 +100,8 @@ test("live upload to cited answer", { skip: !RAG_TEST_URL }, async t => {
     assert.match(result.answer, /Palm Room 732/i)
     assert.equal(result.sources[0].documentId, _id)
 })
+
+test("line markers become valid page references only", async () => {
+    const { cleanCitations } = await import("./src/libs/evidence.js")
+    assert.equal(cleanCitations("**Lead** \u30101\u2020L1-L9\u3011 \u30101\u2020L31-L38\u3011 \u30102\u2020L11-L13\u3011 .", 1), "**Lead** [1].")
+})

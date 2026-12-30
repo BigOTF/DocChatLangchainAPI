@@ -1,6 +1,7 @@
 import "dotenv/config"
 import { startJobs } from "./scripts/jobs.js"
 import "./strategy/local.js"
+import { fileURLToPath } from "node:url"
 import express from "express"
 import routes from "./routes/index.js"
 import mongoose from "mongoose"
@@ -52,6 +53,9 @@ app.use(passport.initialize())
 app.use(passport.session())
 
 app.use(routes)
+app.get("/demo/chat.js", (req, res) => res.sendFile("demo.js", { root: import.meta.dirname }))
+app.get("/demo/marked.js", (req, res) => res.sendFile(fileURLToPath(import.meta.resolve("marked"))))
+app.get("/demo/purify.js", (req, res) => res.sendFile(fileURLToPath(import.meta.resolve("dompurify"))))
 app.get("/demo", (req, res) => res.sendFile("demo.html", { root: import.meta.dirname }))
 
 app.get("/", (req, res) => {

@@ -4,7 +4,7 @@ import mongoose from "mongoose"
 import { body, validationResult, matchedData } from "express-validator"
 import { visitor } from "../middleware/visitor.js"
 import { Conversation } from "../mongoose/schema/Conversation.js"
-import { formatEvidence } from "../libs/evidence.js"
+import { formatEvidence, cleanCitations } from "../libs/evidence.js"
 import { retrieve } from "../libs/retrieve.js"
 import { generateAnswer, rewriteQuestion } from "../libs/chat.js"
 
@@ -53,7 +53,7 @@ router.post("/api/chat",
             const docs = await retrieve({ question: query, userId: req.ownerId, documentIds })
             const { context, sources } = formatEvidence(docs)
             const answer = docs.length
-                ? await generateAnswer({ question: query, context, chatHistory: [] })
+                ? cleanCitations(await generateAnswer({ question: query, context, chatHistory: [] }), sources.length)
                 : "I couldn't find an answer in your documents."
 
             convo.messages.push(

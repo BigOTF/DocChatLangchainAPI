@@ -2,91 +2,83 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DocChat ? Ask your document</title>
+<title>DocChat | Document assistant</title>
 <style>
 *{box-sizing:border-box}
-body{background:#f6f6ef;color:#183e36;font:17px/1.55 system-ui;margin:0}
-main{max-width:720px;margin:6vh auto;padding:24px}
-header{font-weight:750;letter-spacing:-.5px;border-bottom:1px solid #cad4c9;padding-bottom:18px}
-h1{font:normal clamp(38px,7vw,60px)/1.08 Georgia;margin:42px 0 16px;letter-spacing:-1px}
-form{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}
-input,button{font:inherit;border:1px solid #b7c7be;border-radius:10px;padding:12px;background:white;color:inherit}
-input{min-width:0;flex:1 1 260px}
-button{background:#135948;color:white;cursor:pointer;padding-inline:22px}
-button:disabled{opacity:.5;cursor:wait}
-small{display:block;color:#52665f}
-article{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:20px;border-radius:12px;margin:14px 0}
-article strong{display:block;margin-bottom:10px}
-article small{margin-top:12px}
-[hidden]{display:none}
+:root{--ink:#172f2e;--green:#006c59;--line:#dce6e2;--muted:#566e69}
+body{margin:0;background:#fafcfb;color:var(--ink);font:16px/1.6 "Segoe UI",system-ui,sans-serif;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+header,.brand,button,.file,.by,form{display:flex;align-items:center;gap:10px}
+header{padding:15px 4vw;justify-content:space-between;background:white;border-bottom:1px solid var(--line)}
+.brand{font-size:21px;font-weight:700;letter-spacing:-.8px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex:none}
+.logo{display:grid;place-items:center;background:var(--green);color:white;width:36px;height:36px;border-radius:12px}
+button{cursor:pointer;justify-content:center;font:600 14px "Segoe UI",sans-serif;border:1px solid var(--line);background:white;color:var(--ink);border-radius:12px;padding:10px 15px;min-height:42px}
+button:hover{background:#edf5f1}
+button:disabled{opacity:.48;cursor:default}
+.primary{background:var(--green);color:white;border:none}
+.primary:hover{background:#005747}
+main{overflow:auto;display:flex;flex-direction:column;scrollbar-gutter:stable both-edges}
+.wrap{width:min(760px,92%);margin-inline:auto}
+#welcome{text-align:center;margin:auto;padding:36px 0}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.15;letter-spacing:-1.6px;margin:18px 0 12px}
+p{margin:0 0 12px}
+small,#welcome p,#status{color:var(--muted)}
+#welcome button{margin:26px auto 10px;padding:15px 24px;font-size:16px}
+#art{width:150px;height:105px}
+#log{padding:26px 0;overflow-wrap:anywhere}
+.user{margin:0 0 25px auto;width:fit-content;max-width:85%;background:#dff2eb;border-radius:20px 20px 4px 20px;padding:12px 18px;white-space:pre-wrap}
+.by{font-weight:650;font-size:15px;color:var(--green)}
+.by .logo{width:30px;height:30px;border-radius:10px}
+article{margin:8px 0 30px 40px}
+article :is(h1,h2,h3){font-size:19px;letter-spacing:0}
+pre{overflow:auto;background:#eef3f1;padding:12px;border-radius:10px}
+.source,.file{font-size:13px;color:var(--green);background:#eff6f3;border-radius:8px;padding:5px 10px;overflow-wrap:anywhere}
+.source{display:inline-block;margin:4px 6px 0 0}
+sup{color:var(--green);font-weight:bold}
+footer{padding:8px 0 16px}
+.file{justify-content:space-between;margin-bottom:10px}
+.file button{padding:4px 10px;min-height:34px}
+form{padding:10px;border:1px solid #cbdad5;background:white;border-radius:20px;box-shadow:0 4px 20px #123c3010}
+form:focus-within{border-color:var(--green)}
+textarea{flex:1;width:0;resize:none;max-height:130px;padding:8px;border:0;outline:none;font:inherit;color:inherit}
+form button{width:42px;padding:0}
+footer small{display:block;text-align:center;font-size:12px;margin-top:10px}
+#status{font-size:14px;text-align:center;margin:4px}
+#ideas{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:20px auto}
+[hidden]{display:none!important}
+@media(max-width:540px){header{padding:10px 4%}article{margin-left:0}footer{padding-bottom:8px}#art{height:76px}#welcome{padding:18px 0}.wrap{width:91%}#ideas button{font-size:13px}}
 </style>
+<svg style="display:none"><symbol id="mark" viewBox="0 0 24 24"><path d="M4 3h16a1 1 0 0 1 1 1v13H9l-6 4V4zM8 8h8m-8 4h5"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></symbol></svg>
+<header><div class="brand"><span class="logo"><svg><use href="#mark"/></svg></span>DocChat</div>
+<button id="reset" hidden><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>New chat</button></header>
 <main>
-<header>DocChat</header>
-<h1>Ask your document</h1>
-<p>Choose a PDF, TXT or DOCX file up to 10 MB. No account needed.</p>
-<small>Guest files and chats expire after 24 hours. Google and Groq process text for search and answers. Use a non-sensitive sample.</small>
-<form id="upload"><input aria-label="Choose document" type="file" name="file" accept=".txt,.pdf,.docx" required><button>Upload</button></form>
-<p role="status" id="notice"></p>
-<section id="history" aria-live="polite"></section>
-<form id="ask" hidden><input aria-label="Question" name="question" placeholder="What are the main points?" required maxlength="4000"><button>Ask</button></form>
+<section class="wrap" id="welcome">
+<svg id="art" viewBox="0 0 150 105" aria-hidden="true">
+<ellipse cx="75" cy="96" rx="56" ry="6" fill="#e2eee8" stroke="none"/>
+<g transform="rotate(-13 70 57)" stroke="#147665">
+<rect x="35" y="12" width="66" height="80" rx="8" fill="#b9e7d6"/>
+<rect x="44" y="8" width="66" height="80" rx="8" fill="white"/>
+<path d="M57 24h19m-19 12h39m-39 10h39m-39 10h14" stroke-width="3"/></g>
+<path fill="#006c59" stroke="none" d="M86 48h38q9 0 9 9v20q0 9-9 9h-24L85 96V86q-8 0-8-9V57q0-9 9-9"/>
+<path stroke="white" stroke-width="5" d="M94 67h.1m11 0h.1m11 0h.1"/>
+<path stroke="#d39b3d" d="M121 10v16m-8-8h16M16 48v10m-5-5h10"/></svg>
+<h1>Chat with your document</h1>
+<p>Upload a file to ask questions and see where each answer comes from.</p>
+<button id="pick" class="primary"><svg><use href="#up"/></svg>Upload document</button>
+<small>PDF, DOCX or TXT &middot; Up to 10 MB</small>
+<div id="ideas" hidden><button>Summarize this document</button><button>What are the key points?</button></div>
+</section>
+<section class="wrap" id="log" aria-live="polite" hidden></section>
 </main>
-<script type="module">
-const upload = document.querySelector('#upload'), ask = document.querySelector('#ask')
-const notice = document.querySelector('#notice'), log = document.querySelector('#history')
-let documentId, conversationId
-async function api(path, options) {
-    const response = await fetch('/api/' + path, options)
-    const data = await response.json().catch(() => null)
-    if (!response.ok || !data) throw Error(data?.msg || 'Request failed. Check cookies and try again.')
-    return data
-}
-upload.onsubmit = async event => {
-    event.preventDefault()
-    upload.querySelector('button').disabled = true
-    ask.hidden = true
-    log.replaceChildren()
-    conversationId = undefined
-    notice.textContent = 'Uploading?'
-    try {
-        const doc = await api('documents', { method:'POST', body:new FormData(upload) })
-        documentId = doc._id
-        for (let i = 0; i < 150; i++) {
-            notice.textContent = 'Reading ' + doc.filename + '?'
-            await new Promise(resolve => setTimeout(resolve, 2000))
-            const info = await api('documents/' + documentId)
-            if (info.status === 'failed') throw Error(info.issue)
-            if (['ready','indexing'].includes(info.status)) {
-                notice.textContent = doc.filename + ' ? Ready for questions'
-                ask.hidden = false
-                ask.elements.question.focus()
-                return
-            }
-        }
-        throw Error('Processing is taking longer than expected. Try a smaller file.')
-    } catch (error) { notice.textContent = error.message }
-    finally { upload.querySelector('button').disabled = false }
-}
-ask.onsubmit = async event => {
-    event.preventDefault()
-    const question = ask.elements.question.value.trim()
-    if (!question) return
-    for (const button of document.querySelectorAll('button')) button.disabled = true
-    notice.textContent = 'Searching the document?'
-    try {
-        const data = await api('chat', { method:'POST', headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({ question, conversationId, documentIds:[documentId] }) })
-        conversationId = data.conversationId
-        const article = document.createElement('article')
-        const title = document.createElement('strong'), sources = document.createElement('small')
-        title.textContent = question
-        sources.textContent = data.sources.map((s,i) => '[' + (i+1) + '] ' + s.filename + (s.page ? ' ? p. ' + s.page : '')).join(' ? ')
-        article.append(title, data.answer, sources)
-        log.append(article)
-        notice.textContent = ''
-        ask.reset()
-        ask.elements.question.focus()
-    } catch (error) { notice.textContent = error.message }
-    finally { for (const button of document.querySelectorAll('button')) button.disabled = false }
-}
-</script>
+<footer class="wrap">
+<input type="file" hidden id="file" accept=".pdf,.txt,.docx">
+<div class="file" hidden><span></span><button id="change">Change file</button></div>
+<div role="status" id="status"></div>
+<form><button type="button" id="attach" aria-label="Attach document"><svg viewBox="0 0 24 24"><path d="M20 11 11 20a6 6 0 0 1-8-8l10-10a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9"/></svg></button>
+<textarea rows="1" aria-label="Question" placeholder="Upload a document to start chatting" maxlength="4000" disabled></textarea>
+<button class="primary" id="send" aria-label="Send question" disabled><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>
+<small>Guest files expire after 24 hours. Google and Groq process text. Avoid sensitive files.</small>
+</footer>
+<script type="module" src="/demo/chat.js"></script>
 </html>
