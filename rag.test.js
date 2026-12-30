@@ -64,7 +64,7 @@ test("Gemini 429 preserves keyword retrieval and blocks repeated requests", asyn
         })
     }) }))
     for (let i = 0; i < 2; i++) {
-        const docs = await retrieve({ userId: "owner", question: "Where is the workshop?" })
+        const { docs } = await retrieve({ userId: "owner", question: "Where is the workshop?" })
         assert.equal(docs[0].pageContent, "Palm Room")
     }
     assert.equal(request.mock.callCount(), 1)
@@ -90,7 +90,7 @@ test("live upload to cited answer", { skip: !RAG_TEST_URL }, async t => {
         return response.json()
     }
     const form = new FormData()
-    form.append("file", new Blob(["The coral workshop takes place in Palm Room 732."], { type: "text/plain" }), "workshop.txt")
+    form.append("file", new Blob(["Olamide hosts the coral workshop. The coral workshop takes place in Palm Room 732."], { type: "text/plain" }), "workshop.txt")
     const { _id } = await api("documents", { method: "POST", body: form })
     const path = "documents/" + _id
     t.after(() => api(path, { method: "DELETE" }))
@@ -102,8 +102,9 @@ test("live upload to cited answer", { skip: !RAG_TEST_URL }, async t => {
     }
     const result = await api("chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: "Where is the coral workshop?", documentIds: [_id] })
+        body: JSON.stringify({ question: "Where is the coral workshop hosted by Olamude?", documentIds: [_id] })
     })
+    assert.match(result.answer, /Olamide/i)
     assert.match(result.answer, /Palm\s+Room\s+732/i)
     assert.equal(result.sources[0].documentId, _id)
     const follow = await api("chat?stream=true", {
@@ -118,4 +119,15 @@ test("line markers become valid page references only", async () => {
     const { cleanCitations } = await import("./src/libs/evidence.js")
     assert.equal(cleanCitations("Lead \u30101\u3011 .", 1), "Lead [1].")
     assert.equal(cleanCitations("**Lead** \u30101\u2020L1-L9\u3011 \u30101\u2020L31-L38\u3011 \u30102\u2020L11-L13\u3011 .", 1), "**Lead** [1].")
+})
+
+test("typos resolve against the selected text without overriding exact or ambiguous names", async () => {
+    const { resolveNames } = await import("./src/libs/spelling.js")
+    const rows = [{ text: "Olamide is a developer." }]
+    for (const word of ["olamude", "Olamde", "Olaimde", "Olamidde"]) {
+        assert.equal(resolveNames("who is " + word + "?", rows).query, "who is Olamide?")
+    }
+    assert.equal(resolveNames("who is olamude?", [{ text: "Olamide Olamude" }]).changes.length, 0)
+    assert.match(resolveNames("who is olamude?", [{ text: "Olamide Olamade" }]).clarification, /Olamide or Olamade/)
+    assert.deepEqual(resolveNames("who is Daniel?", rows).changes, [])
 })

@@ -62,20 +62,24 @@ router.post("/api/chat",
                 ? await rewriteQuestion({ question, chatHistory })
                 : question
             stage = "retrieval"
-            const docs = await retrieve({ question: query, userId: req.ownerId, documentIds })
+            const { docs, query: corrected, changes, clarification } = await retrieve({ question: query, userId: req.ownerId, documentIds })
             const { context, sources } = formatEvidence(docs)
             stage = "generation"
-            const input = { question: query, context, chatHistory: [] }
-            let answer = "I couldn't find an answer in your documents."
+            const input = { question: corrected, context, chatHistory: [] }
+            let answer = clarification || "I couldn't find an answer in your documents."
+            const note = changes.length && docs.length
+                ? "Assuming you meant " + changes.map(([from, to]) => to + " for " + from).join(", ") + ".\n\n"
+                : ""
             if (docs.length && streaming) {
-                answer = ""
+                answer = note
+                if (note) send({ type: "delta", text: note })
                 for await (const text of await streamAnswer(input, controller.signal)) {
                     if (!text) continue
                     answer += text
                     send({ type: "delta", text })
                 }
             } else if (docs.length) {
-                answer = await generateAnswer(input)
+                answer = note + await generateAnswer(input)
             }
             answer = cleanCitations(answer, sources.length)
             if (!answer) throw new Error("Empty answer")

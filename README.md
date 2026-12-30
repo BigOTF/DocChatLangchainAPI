@@ -74,6 +74,10 @@ Questions accept 1 to 4,000 characters. Send 1 to 100 document IDs on **each** t
 
 Uploads are limited to five per minute and questions to ten per minute per guest IP or account per server process. HTTP 400 indicates invalid input, 404 an inaccessible resource and 429 a rate limit.
 
+## Name spelling
+
+For selections of up to 120 passages, DocChat checks for one-letter name typos before search. For example, asking about Olamude can match Olamide. Names must have at least five letters and the same first letter. Exact matches win. When several names match, repeat the question with the intended spelling.
+
 ## How retrieval works
 
 Express queues uploads in MongoDB. A worker extracts text, runs local English OCR on PDF pages with no text, and splits content into 2,000-character passages with 200 characters of overlap. Files move from queued to extracting to indexing to ready. Check `issue` if extraction fails.
