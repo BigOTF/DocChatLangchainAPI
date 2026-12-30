@@ -2,7 +2,7 @@ import { perUser } from "../middleware/limits.js"
 import { Router } from "express"
 import mongoose from "mongoose"
 import { body, validationResult, matchedData } from "express-validator"
-import { requireAuth } from "../middleware/requireAuth.js"
+import { visitor } from "../middleware/visitor.js"
 import { Conversation } from "../mongoose/schema/Conversation.js"
 import { formatEvidence } from "../libs/evidence.js"
 import { retrieve } from "../libs/retrieve.js"
@@ -12,7 +12,7 @@ const router = Router()
 const MAX_TURNS = 3
 
 router.post("/api/chat",
-    requireAuth, perUser(10),
+    visitor, perUser(10),
     body("question")
         .isString().withMessage("Question must be a string")
         .trim()
@@ -36,11 +36,11 @@ router.post("/api/chat",
             if (conversationId) {
                 if (!mongoose.isValidObjectId(conversationId))
                     return res.status(400).send({ msg: "Invalid conversationId" })
-                convo = await Conversation.findOne({ _id: conversationId, userId: req.user._id })
+                convo = await Conversation.findOne({ _id: conversationId, userId: req.ownerId })
                 if (!convo)
                     return res.status(404).send({ msg: "Conversation not found" })
             } else {
-                convo = new Conversation({ userId: req.user._id })
+                convo = new Conversation({ userId: req.ownerId, expiresAt: req.guestExpiry })
             }
 
             const chatHistory = convo.messages
@@ -50,7 +50,7 @@ router.post("/api/chat",
             const query = chatHistory.length
                 ? await rewriteQuestion({ question, chatHistory })
                 : question
-            const docs = await retrieve({ question: query, userId: req.user._id, documentIds })
+            const docs = await retrieve({ question: query, userId: req.ownerId, documentIds })
             const { context, sources } = formatEvidence(docs)
             const answer = docs.length
                 ? await generateAnswer({ question: query, context, chatHistory: [] })

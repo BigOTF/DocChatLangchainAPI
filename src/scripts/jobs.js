@@ -21,6 +21,7 @@ export async function processJob() {
         try {
             const rows = await ingestFile({ ...job.toObject(), upload: job.upload, documentId })
             await chunks.deleteMany({ documentId })
+            if (job.expiresAt) for (const row of rows) row.expiresAt = job.expiresAt
             await chunks.insertMany(rows)
             await update({ status: "indexing", chunkCount: rows.length, embedded: 0, retryAt: now })
         } catch (err) {
@@ -56,6 +57,7 @@ export async function processJob() {
 export async function startJobs() {
     await getCollection().createIndex({ userId: 1, text: "text" }, { default_language: "none" })
         .catch(err => console.error("Keyword index unavailable", err.code))
+    await getCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
     await getCollection().createIndex({ documentId: 1 })
     async function tick() {
         try { await processJob() }

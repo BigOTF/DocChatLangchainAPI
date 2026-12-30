@@ -13,6 +13,7 @@ const MessageSchema = new Schema({
 }, { _id: false })
 
 const ConversationSchema = new Schema({
+    expiresAt: { type: Date, expires: 0 },
     userId: { 
         type: Schema.Types.ObjectId, 
         ref: "User", 

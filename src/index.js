@@ -52,7 +52,9 @@ app.use(passport.initialize())
 app.use(passport.session())
 
 app.use(routes)
+app.get("/demo", (req, res) => res.sendFile("demo.html", { root: import.meta.dirname }))
 
 app.get("/", (req, res) => {
+    if (req.accepts(["json", "html"]) === "html") return res.redirect("/demo")
     return res.status(200).send({ msg: "Welcome to the DOC_CHAT API"})
 })

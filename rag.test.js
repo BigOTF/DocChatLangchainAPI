@@ -70,13 +70,15 @@ test("Gemini 429 preserves keyword retrieval and blocks repeated requests", asyn
     assert.equal(request.mock.callCount(), 1)
 })
 
-const { RAG_TEST_URL, RAG_TEST_COOKIE } = process.env
-test("live upload to cited answer", { skip: !RAG_TEST_URL || !RAG_TEST_COOKIE }, async t => {
+const { RAG_TEST_URL } = process.env
+test("live upload to cited answer", { skip: !RAG_TEST_URL }, async t => {
+    let cookie = ""
     async function api(path, options = {}) {
         const response = await fetch(RAG_TEST_URL + "/api/" + path, {
-            ...options, headers: { cookie: RAG_TEST_COOKIE, ...options.headers },
+            ...options, headers: { cookie, ...options.headers },
             redirect: "error", signal: AbortSignal.timeout(60000)
         })
+        cookie = response.headers.get("set-cookie")?.split(";")[0] || cookie
         assert.ok(response.ok, path + " returned " + response.status)
         return response.json()
     }

@@ -1,6 +1,6 @@
 import { Router } from "express"
 import multer from "multer"
-import { requireAuth } from "../middleware/requireAuth.js"
+import { visitor } from "../middleware/visitor.js"
 import { DocumentModel } from "../mongoose/schema/Document.js"
 import { perUser } from "../middleware/limits.js"
 import mongoose from "mongoose"
@@ -32,35 +32,35 @@ const handleUpload = (req, res, next) => {
 }
 
 
-router.post("/api/documents", requireAuth, perUser(5), handleUpload, async (req, res) => {
+router.post("/api/documents", visitor, perUser(5), handleUpload, async (req, res) => {
     if (!req.file)
         return res.status(400).send({ msg: "No file uploaded" })
 
     const doc = await DocumentModel.create({
-        userId: req.user._id, filename: req.file.originalname, mimetype: req.file.mimetype,
+        userId: req.ownerId, expiresAt: req.guestExpiry, filename: req.file.originalname, mimetype: req.file.mimetype,
         status: "queued", retryAt: new Date(), upload: req.file.buffer
     })
     res.status(202).send({ _id: doc._id, status: doc.status, filename: doc.filename })
 })
 
-router.get("/api/documents/:id", requireAuth, async (req, res) => {
+router.get("/api/documents/:id", visitor, async (req, res) => {
     if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.sendStatus(400)
-    const doc = await DocumentModel.findOne({ _id: req.params.id, userId: req.user._id })
+    const doc = await DocumentModel.findOne({ _id: req.params.id, userId: req.ownerId })
     if (!doc) return res.sendStatus(404)
     res.json(doc)
 })
 
-router.get("/api/documents", requireAuth, async (req, res) => {
-    const docs = await DocumentModel.find({ userId: req.user._id }).sort({ createdAt: -1 })
+router.get("/api/documents", visitor, async (req, res) => {
+    const docs = await DocumentModel.find({ userId: req.ownerId }).sort({ createdAt: -1 })
     return res.status(200).send(docs)
 })
 
-router.delete("/api/documents/:id", requireAuth, async (req, res) => {
+router.delete("/api/documents/:id", visitor, async (req, res) => {
     const { id } = req.params
     if (!mongoose.isValidObjectId(id))
         return res.status(400).send({ msg: "Invalid id" })
 
-    const doc = await DocumentModel.findOne({ _id: id, userId: req.user._id })
+    const doc = await DocumentModel.findOne({ _id: id, userId: req.ownerId })
     if (!doc)
         return res.status(404).send({ msg: "Document not found" })
 

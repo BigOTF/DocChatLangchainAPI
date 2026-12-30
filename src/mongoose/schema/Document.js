@@ -1,6 +1,7 @@
 import { Schema, model } from "mongoose"
 
 const documentSchema = new Schema({
+    expiresAt: { type: Date, expires: 0 },
     userId: {
         type: Schema.Types.ObjectId,
         ref: "User",

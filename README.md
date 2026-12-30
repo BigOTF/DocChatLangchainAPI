@@ -8,7 +8,7 @@ Upload a PDF, TXT or DOCX file and ask questions about its contents. Each accoun
 
 Use an HTTP client that retains cookies between requests. For a first test, create a text file containing “The workshop starts at 10:30 in the Palm Room.”
 
-1. Register and log in with the same JSON fields, `username` and `password`. Keep the session cookie.
+1. Open /demo or use an HTTP client with cookies enabled. No account is needed. Guest documents and conversations expire after 24 hours. Clearing cookies or signing in starts a separate workspace.
 2. Upload the text file as multipart form data using the field `file`.
 3. Poll GET /api/documents/:id until the status is indexing or ready.
 4. Send the following JSON to `POST /api/chat`.
@@ -47,6 +47,6 @@ MIN_VECTOR_SCORE optionally filters Atlas scores from 0 to 1. The default of 0 k
 
 POST /api/documents returns 202 and _id. Poll GET /api/documents/:id for queued, extracting, indexing, ready or failed. Indexing files support keyword search. Check embedded against chunkCount, issue and retryAt. Empty files now transition to failed. English OCR runs locally on PDF pages without text. The original upload is temporarily stored in MongoDB until extraction finishes.
 
-Run one web instance. Embedding batches contain five chunks and EMBED_BATCH_DELAY_MS defaults to 15000. A quota error pauses batches for at least a minute with exponential backoff up to an hour. Completed chunks are reused on retry. Sleeping web instances resume work on wake. Chat uses Groq and embeddings use GOOGLE_API_KEY. Each user can upload five files and submit ten questions per minute per process.
+Run one web instance. Embedding batches contain five chunks and EMBED_BATCH_DELAY_MS defaults to 15000. A quota error pauses batches for at least a minute with exponential backoff up to an hour. Completed chunks are reused on retry. Sleeping web instances resume work on wake. Chat uses Groq and embeddings use GOOGLE_API_KEY. Each account or guest IP can upload five files and submit ten questions per minute per process.
 
-Run npm test offline. For the optional real-service test set RAG_TEST_URL to a running API base URL and RAG_TEST_COOKIE to a test account session cookie. The test uploads a temporary file, creates a conversation and deletes the file. It consumes provider quota.
+Run npm test offline. For the optional real-service test set RAG_TEST_URL to a running API base URL without a trailing slash. The test uses a new guest session. The test uploads a temporary file, creates a conversation and deletes the file. It consumes provider quota.
