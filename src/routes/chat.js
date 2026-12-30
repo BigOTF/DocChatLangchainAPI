@@ -6,7 +6,7 @@ import { visitor } from "../middleware/visitor.js"
 import { Conversation } from "../mongoose/schema/Conversation.js"
 import { formatEvidence, cleanCitations } from "../libs/evidence.js"
 import { retrieve } from "../libs/retrieve.js"
-import { generateAnswer, rewriteQuestion } from "../libs/chat.js"
+import { generateAnswer, rewriteQuestion, streamAnswer } from "../libs/chat.js"
 
 const router = Router()
 const MAX_TURNS = 3
@@ -31,6 +31,14 @@ router.post("/api/chat",
 
         const { question, conversationId, documentIds } = matchedData(req)
 
+        const streaming = req.query.stream === "true"
+        const send = event => res.write(JSON.stringify(event) + "\n")
+        const controller = new AbortController()
+        const beginStream = () => {
+            res.set({ "Content-Type": "application/x-ndjson", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" })
+            res.on("close", () => controller.abort())
+            send({ type: "searching" })
+        }
         try {
             let convo
             if (conversationId) {
@@ -43,6 +51,7 @@ router.post("/api/chat",
                 convo = new Conversation({ userId: req.ownerId, expiresAt: req.guestExpiry })
             }
 
+            if (streaming) beginStream()
             const chatHistory = convo.messages
                 .slice(-MAX_TURNS * 2)
                 .map(m => [m.role === "user" ? "human" : "ai", m.content])
@@ -52,23 +61,39 @@ router.post("/api/chat",
                 : question
             const docs = await retrieve({ question: query, userId: req.ownerId, documentIds })
             const { context, sources } = formatEvidence(docs)
-            const answer = docs.length
-                ? cleanCitations(await generateAnswer({ question: query, context, chatHistory: [] }), sources.length)
-                : "I couldn't find an answer in your documents."
-
+            const input = { question: query, context, chatHistory: [] }
+            let answer = "I couldn't find an answer in your documents."
+            if (docs.length && streaming) {
+                answer = ""
+                for await (const text of await streamAnswer(input, controller.signal)) {
+                    if (!text) continue
+                    answer += text
+                    send({ type: "delta", text })
+                }
+            } else if (docs.length) {
+                answer = await generateAnswer(input)
+            }
+            answer = cleanCitations(answer, sources.length)
+            if (!answer) throw new Error("Empty answer")
             convo.messages.push(
                 { role: "user", content: question },
                 { role: "assistant", content: answer }
             )
             await convo.save()
 
-            return res.status(200).send({
-                conversationId: convo._id,
-                answer,
-                sources
-            })
+            const result = { conversationId: convo._id, answer, sources }
+            if (!streaming) return res.json(result)
+            send({ type: "done", ...result })
+            res.end()
         } catch (err) {
-            if (err.status === 429 || err.response?.status === 429) return res.status(429).json({ msg: "Chat provider quota reached. Please retry later." })
+            if (controller.signal.aborted) return
+            const limited = err.status === 429 || err.response?.status === 429
+            const msg = limited ? "Chat provider quota reached. Please retry later." : "Could not answer. Please try again."
+            if (res.headersSent) {
+                send({ type: "error", msg })
+                return res.end()
+            }
+            if (limited) return res.status(429).json({ msg })
             console.error(err.name)
             return res.status(500).send({ msg: "Something went wrong" })
         }

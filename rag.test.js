@@ -80,6 +80,13 @@ test("live upload to cited answer", { skip: !RAG_TEST_URL }, async t => {
         })
         cookie = response.headers.get("set-cookie")?.split(";")[0] || cookie
         assert.ok(response.ok, path + " returned " + response.status)
+        if (path.includes("stream=true")) {
+            const events = (await response.text()).trim().split("\n").map(line => JSON.parse(line))
+            assert.equal(events[0].type, "searching")
+            assert.equal(events.at(-1).type, "done", events.at(-1).msg)
+            assert.ok(events.some(event => event.type === "delta" && event.text))
+            return events.at(-1)
+        }
         return response.json()
     }
     const form = new FormData()
@@ -97,11 +104,18 @@ test("live upload to cited answer", { skip: !RAG_TEST_URL }, async t => {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: "Where is the coral workshop?", documentIds: [_id] })
     })
-    assert.match(result.answer, /Palm Room 732/i)
+    assert.match(result.answer, /Palm\s+Room\s+732/i)
     assert.equal(result.sources[0].documentId, _id)
+    const follow = await api("chat?stream=true", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: "What is its room number?", conversationId: result.conversationId, documentIds: [_id] })
+    })
+    assert.match(follow.answer, /732/)
+    assert.equal(follow.conversationId, result.conversationId)
 })
 
 test("line markers become valid page references only", async () => {
     const { cleanCitations } = await import("./src/libs/evidence.js")
+    assert.equal(cleanCitations("Lead \u30101\u3011 .", 1), "Lead [1].")
     assert.equal(cleanCitations("**Lead** \u30101\u2020L1-L9\u3011 \u30101\u2020L31-L38\u3011 \u30102\u2020L11-L13\u3011 .", 1), "**Lead** [1].")
 })

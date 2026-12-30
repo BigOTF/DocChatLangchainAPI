@@ -79,23 +79,50 @@ function append(tag, name, text) {
     return el
 }
 
-function answer(data) {
-    const by = append("div", "by", "DocChat")
-    by.prepend($(".logo").cloneNode(true))
-    const article = append("article", "", "")
-    const html = marked.parse(data.answer.replace(/\[(\d+)\]/g, (label, id) =>
-        data.sources[id - 1] ? "<sup>" + label + "</sup>" : label))
-    article.append(DOMPurify.sanitize(html, {
+async function readAnswer(question, article) {
+    const response = await fetch("/api/chat?stream=true", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, conversationId, documentIds: [documentId] })
+    })
+    if (!response.ok) throw Error((await response.json().catch(() => null))?.msg || "Unable to start chat.")
+    let pending = "", text = ""
+    for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+        const lines = (pending + chunk).split("\n")
+        pending = lines.pop()
+        for (const line of lines) {
+            const event = JSON.parse(line)
+            if (event.type === "error") throw Error(event.msg)
+            if (event.type === "done") return event
+            if (event.type === "delta") {
+                text += event.text
+                const follow = main.scrollHeight - main.scrollTop - main.clientHeight < 100
+                render(article, text, [])
+                if (follow) main.scrollTop = main.scrollHeight
+            }
+        }
+    }
+    throw Error("Reply interrupted. Please try again.")
+}
+
+function render(article, text, sources) {
+    const cited = new Set()
+    const body = text.replace(/\s*(?:\u3010(\d+)[^\u3011]*(?:\u3011|$)|\[(\d+)\](?!\())/g, (_, a, b) => {
+        if (sources[(a || b) - 1]) cited.add((a || b) - 1)
+        return ""
+    }).replace(/ +([.,!?])/g, "$1")
+    const html = marked.parse(body)
+    article.replaceChildren(DOMPurify.sanitize(html, {
         RETURN_DOM_FRAGMENT: true, ALLOWED_ATTR: [],
         ALLOWED_TAGS: ["p","strong","em","ol","ul","li","h1","h2","h3","h4","br","pre","code","blockquote","sup","del"]
     }))
-    data.sources.forEach((source, index) => {
+    for (const index of cited) {
+        const source = sources[index]
         const ref = document.createElement("span")
         ref.className = "source"
-        ref.textContent = "[" + (index + 1) + "] " + source.filename + (source.page ? " \u00b7 p. " + source.page : "")
+        ref.textContent = source.page ? "Page " + source.page : source.filename
+        ref.title = source.filename
         article.append(ref)
-    })
-    main.scrollTop = by.offsetTop - main.offsetTop - 80
+    }
 }
 
 input.oninput = () => {
@@ -123,17 +150,19 @@ $("form").onsubmit = async event => {
     const bubble = append("div", "user", question)
     input.value = ""
     input.style.height = ""
-    status.textContent = "Searching your document..."
+    const by = append("div", "by", "DocChat")
+    by.prepend($(".logo").cloneNode(true))
+    const article = append("article", "", "")
+    article.innerHTML = '<span class="typing" role="status" aria-label="Thinking"><i></i><i></i><i></i></span>'
+    status.textContent = ""
     main.scrollTop = main.scrollHeight
     try {
-        const data = await api("chat", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ question, conversationId, documentIds: [documentId] })
-        })
+        const data = await readAnswer(question, article)
         conversationId = data.conversationId
-        status.textContent = ""
-        answer(data)
+        render(article, data.answer, data.sources)
     } catch (error) {
+        by.remove()
+        article.remove()
         bubble.remove()
         if (!log.children.length) reset()
         input.value = question

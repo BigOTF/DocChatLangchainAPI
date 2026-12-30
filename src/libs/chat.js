@@ -25,6 +25,10 @@ const chain = prompt.pipe(chatModel).pipe(outputParser)
 export async function generateAnswer({ question, context, chatHistory }) {
     return chain.invoke({ question, context, chatHistory })
 }
+export function streamAnswer(input, signal) {
+    return chain.stream(input, { signal })
+}
+
 const rewrite = ChatPromptTemplate.fromMessages([
     ["system", "Rewrite the final question as a standalone search question in its original language. Resolve references using the conversation. Keep independent questions unchanged. Return only the question, never an answer."],
     new MessagesPlaceholder("chatHistory"),

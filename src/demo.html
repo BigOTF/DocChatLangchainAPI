@@ -47,6 +47,12 @@ footer small{display:block;text-align:center;font-size:12px;margin-top:10px}
 #ideas{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:20px auto}
 [hidden]{display:none!important}
 @media(max-width:540px){header{padding:10px 4%}article{margin-left:0}footer{padding-bottom:8px}#art{height:76px}#welcome{padding:18px 0}.wrap{width:91%}#ideas button{font-size:13px}}
+.typing{display:flex;gap:5px;padding:12px 0}
+.typing i{width:7px;height:7px;background:var(--green);border-radius:50%;animation:pulse 1s infinite alternate}
+.typing i:nth-child(2){animation-delay:.16s}
+.typing i:nth-child(3){animation-delay:.32s}
+@keyframes pulse{from{opacity:.25}to{transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){.typing i{animation:none}}
 </style>
 <svg style="display:none"><symbol id="mark" viewBox="0 0 24 24"><path d="M4 3h16a1 1 0 0 1 1 1v13H9l-6 4V4zM8 8h8m-8 4h5"/></symbol>
 <symbol id="up" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></symbol></svg>
