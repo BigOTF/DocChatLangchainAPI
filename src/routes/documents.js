@@ -1,9 +1,8 @@
 import { Router } from "express"
 import multer from "multer"
-import fs from "fs/promises"
 import { requireAuth } from "../middleware/requireAuth.js"
 import { DocumentModel } from "../mongoose/schema/Document.js"
-import { ingestFile, EmptyDocumentError } from "../scripts/ingest.js"
+import { perUser } from "../middleware/limits.js"
 import mongoose from "mongoose"
 import { getCollection } from "../libs/vectorStore.js"
 
@@ -16,7 +15,7 @@ const ALLOWED = [
 ]
 
 const upload = multer({
-    dest: "uploads/",                        
+    storage: multer.memoryStorage(),
     limits: { fileSize: 10 * 1024 * 1024 },    
     fileFilter: (req, file, cb) => {
         if (!ALLOWED.includes(file.mimetype))
@@ -33,43 +32,22 @@ const handleUpload = (req, res, next) => {
 }
 
 
-router.post("/api/documents", requireAuth, handleUpload, async (req, res) => {
+router.post("/api/documents", requireAuth, perUser(5), handleUpload, async (req, res) => {
     if (!req.file)
         return res.status(400).send({ msg: "No file uploaded" })
 
-    let doc
-    try {
-        doc = await DocumentModel.create({
-            userId: req.user._id,
-            filename: req.file.originalname,
-            mimetype: req.file.mimetype
-        })
+    const doc = await DocumentModel.create({
+        userId: req.user._id, filename: req.file.originalname, mimetype: req.file.mimetype,
+        status: "queued", retryAt: new Date(), upload: req.file.buffer
+    })
+    res.status(202).send({ _id: doc._id, status: doc.status, filename: doc.filename })
+})
 
-        const chunkCount = await ingestFile({
-            filePath: req.file.path,
-            mimetype: req.file.mimetype,
-            filename: req.file.originalname,
-            userId: req.user._id,
-            documentId: doc._id
-        })
-
-        doc.chunkCount = chunkCount
-        await doc.save()
-
-        return res.status(201).send(doc)
-    } catch (err) {
-        console.error(err)
-        if (doc) {
-            await Promise.all([
-                getCollection().deleteMany({ documentId: String(doc._id) }),
-                DocumentModel.deleteOne({ _id: doc._id })
-            ])
-        }
-        if (err instanceof EmptyDocumentError) return res.status(422).send({ msg: err.message })
-        return res.status(500).send({ msg: "Failed to process file" })
-    } finally {
-        await fs.unlink(req.file.path).catch(() => {}) 
-    }
+router.get("/api/documents/:id", requireAuth, async (req, res) => {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.sendStatus(400)
+    const doc = await DocumentModel.findOne({ _id: req.params.id, userId: req.user._id })
+    if (!doc) return res.sendStatus(404)
+    res.json(doc)
 })
 
 router.get("/api/documents", requireAuth, async (req, res) => {
@@ -86,8 +64,10 @@ router.delete("/api/documents/:id", requireAuth, async (req, res) => {
     if (!doc)
         return res.status(404).send({ msg: "Document not found" })
 
+    if (doc.status === "extracting") return res.status(409).json({ msg: "Extraction in progress" })
+    const deleted = await DocumentModel.deleteOne({ _id: doc._id, status: { $ne: "extracting" } })
+    if (!deleted.deletedCount) return res.sendStatus(409)
     await getCollection().deleteMany({ documentId: String(doc._id) })
-    await doc.deleteOne()
 
     return res.status(200).send({ msg: "Document deleted" })
 })

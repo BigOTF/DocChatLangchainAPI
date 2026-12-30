@@ -1,10 +1,8 @@
 import mongoose from "mongoose"
 import { MongoDBAtlasVectorSearch } from "@langchain/mongodb"
-import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai"
+import { embed } from "./google.js"
 
-export const embeddings = new GoogleGenerativeAIEmbeddings({
-    model: "gemini-embedding-001"
-})
+const embeddings = { embedQuery: async text => (await embed([text]))[0], embedDocuments: embed }
 
 export const getVectorStore = () =>
     new MongoDBAtlasVectorSearch(embeddings, {

@@ -32,3 +32,69 @@ test("blank text fails before embedding or writing vectors", async t => {
     t.after(() => fs.unlink(filePath))
     await assert.rejects(ingestFile({ filePath, mimetype: "text/plain" }), EmptyDocumentError)
 })
+
+test("rank fusion promotes shared evidence and removes duplicates", async () => {
+    const { rerank } = await import("./src/libs/retrieve.js")
+    const doc = _id => ({ metadata: { _id } })
+    assert.deepEqual(rerank([[doc(1), doc(2)], [doc(3), doc(2)]]), [doc(2), doc(1), doc(3)])
+})
+
+test("Gemini 429 preserves keyword retrieval and blocks repeated requests", async t => {
+    const { retrieve } = await import("./src/libs/retrieve.js")
+    const { DocumentModel } = await import("./src/mongoose/schema/Document.js")
+    const { default: mongoose } = await import("mongoose")
+    const request = t.mock.method(globalThis, "fetch", async () =>
+        Response.json({ error: { details: [{ retryDelay: "90s" }] } }, { status: 429 }))
+    t.mock.method(DocumentModel, "find", filter => {
+        assert.equal(filter.userId, "owner")
+        return { select: () => ({ lean: async () => [{ _id: "one", status: "ready" }] }) }
+    })
+    t.mock.method(mongoose.connection, "getClient", () => ({ db: () => ({
+        collection: () => ({
+            db: { client: { appendMetadata() {} } },
+            find(filter) {
+                assert.equal(filter.userId, "owner")
+                assert.deepEqual(filter.documentId.$in, ["one"])
+                assert.match(filter.$text.$search, /workshop/)
+                return this
+            },
+            sort() { return this },
+            limit() { return this },
+            async toArray() { return [{ _id: 1, text: "Palm Room" }] }
+        })
+    }) }))
+    for (let i = 0; i < 2; i++) {
+        const docs = await retrieve({ userId: "owner", question: "Where is the workshop?" })
+        assert.equal(docs[0].pageContent, "Palm Room")
+    }
+    assert.equal(request.mock.callCount(), 1)
+})
+
+const { RAG_TEST_URL, RAG_TEST_COOKIE } = process.env
+test("live upload to cited answer", { skip: !RAG_TEST_URL || !RAG_TEST_COOKIE }, async t => {
+    async function api(path, options = {}) {
+        const response = await fetch(RAG_TEST_URL + "/api/" + path, {
+            ...options, headers: { cookie: RAG_TEST_COOKIE, ...options.headers },
+            redirect: "error", signal: AbortSignal.timeout(60000)
+        })
+        assert.ok(response.ok, path + " returned " + response.status)
+        return response.json()
+    }
+    const form = new FormData()
+    form.append("file", new Blob(["The coral workshop takes place in Palm Room 732."], { type: "text/plain" }), "workshop.txt")
+    const { _id } = await api("documents", { method: "POST", body: form })
+    const path = "documents/" + _id
+    t.after(() => api(path, { method: "DELETE" }))
+    for (let i = 0; i < 60; i++) {
+        const { status } = await api(path)
+        assert.notEqual(status, "failed")
+        if (["ready", "indexing"].includes(status)) break
+        await new Promise(resolve => setTimeout(resolve, 2000))
+    }
+    const result = await api("chat", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: "Where is the coral workshop?", documentIds: [_id] })
+    })
+    assert.match(result.answer, /Palm Room 732/i)
+    assert.equal(result.sources[0].documentId, _id)
+})

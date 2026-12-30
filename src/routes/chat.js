@@ -1,3 +1,4 @@
+import { perUser } from "../middleware/limits.js"
 import { Router } from "express"
 import mongoose from "mongoose"
 import { body, validationResult, matchedData } from "express-validator"
@@ -11,7 +12,7 @@ const router = Router()
 const MAX_TURNS = 3
 
 router.post("/api/chat",
-    requireAuth,
+    requireAuth, perUser(10),
     body("question")
         .isString().withMessage("Question must be a string")
         .trim()
@@ -67,7 +68,8 @@ router.post("/api/chat",
                 sources
             })
         } catch (err) {
-            console.error(err)
+            if (err.status === 429 || err.response?.status === 429) return res.status(429).json({ msg: "Chat provider quota reached. Please retry later." })
+            console.error(err.name)
             return res.status(500).send({ msg: "Something went wrong" })
         }
     }
